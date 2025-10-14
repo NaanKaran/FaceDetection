@@ -1,0 +1,93 @@
+{
+  "tenantId": "company-abc-123",
+  "schemaName": "Employee Management Schema",
+  "fields": [
+    {
+      "name": "employeeId",
+      "type": "string",
+      "required": true,
+      "unique": true,
+      "minLength": 5,
+      "maxLength": 10,
+      "pattern": "^EMP[0-9]{4,7}$"
+    },
+    {
+      "name": "firstName",
+      "type": "string",
+      "required": true,
+      "minLength": 2,
+      "maxLength": 50
+    },
+    {
+      "name": "lastName",
+      "type": "string",
+      "required": true,
+      "minLength": 2,
+      "maxLength": 50
+    },
+    {
+      "name": "email",
+      "type": "email",
+      "required": true,
+      "unique": true
+    },
+    {
+      "name": "department",
+      "type": "string",
+      "required": true,
+      "minLength": 2,
+      "maxLength": 50
+    },
+    {
+      "name": "position",
+      "type": "string",
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100
+    },
+    {
+      "name": "salary",
+      "type": "number",
+      "required": false,
+      "min": 30000,
+      "max": 500000
+    },
+    {
+      "name": "age",
+      "type": "number",
+      "required": false,
+      "min": 18,
+      "max": 70
+    },
+    {
+      "name": "hireDate",
+      "type": "date",
+      "required": true
+    },
+    {
+      "name": "isActive",
+      "type": "boolean",
+      "required": false,
+      "defaultValue": true
+    },
+    {
+      "name": "isFullTime",
+      "type": "boolean",
+      "required": false,
+      "defaultValue": true
+    },
+    {
+      "name": "phoneNumber",
+      "type": "string",
+      "required": false,
+      "pattern": "^\\+?[1-9]\\d{1,14}$"
+    },
+    {
+      "name": "address",
+      "type": "string",
+      "required": false,
+      "maxLength": 200
+    }
+  ],
+  "createdBy": "admin-user-456"
+}

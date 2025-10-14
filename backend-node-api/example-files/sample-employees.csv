@@ -1,0 +1,11 @@
+employeeId,firstName,lastName,email,department,position,salary,age,hireDate,isActive,isFullTime,phoneNumber,address
+EMP0001,John,Doe,john.doe@company.com,Engineering,Senior Developer,95000,32,2022-01-15,true,true,+1234567890,123 Main St
+EMP0002,Jane,Smith,jane.smith@company.com,Marketing,Marketing Manager,75000,29,2022-03-20,true,true,+1234567891,456 Oak Ave
+EMP0003,Bob,Wilson,bob.wilson@company.com,Engineering,Tech Lead,110000,35,2021-11-10,true,true,+1234567892,789 Pine Rd
+EMP0004,Alice,Johnson,alice.johnson@company.com,HR,HR Specialist,65000,28,2023-02-01,true,false,+1234567893,321 Elm St
+EMP0005,Charlie,Brown,charlie.brown@company.com,Finance,Financial Analyst,70000,31,2022-08-15,true,true,+1234567894,654 Maple Dr
+EMP0006,Diana,Davis,diana.davis@company.com,Engineering,Junior Developer,60000,26,2023-05-10,true,true,+1234567895,987 Birch Ln
+EMP0007,Frank,Miller,frank.miller@company.com,Sales,Sales Representative,55000,30,2022-12-01,false,true,+1234567896,147 Cedar Ct
+EMP0008,Grace,Wilson,grace.wilson@company.com,Marketing,Content Creator,50000,24,2023-06-20,true,false,+1234567897,258 Spruce Way
+EMP0009,Henry,Taylor,henry.taylor@company.com,Engineering,DevOps Engineer,85000,33,2021-09-05,true,true,+1234567898,369 Walnut Blvd
+EMP0010,Isabel,Anderson,isabel.anderson@company.com,Finance,Senior Accountant,72000,29,2022-07-12,true,true,+1234567899,741 Chestnut Ave

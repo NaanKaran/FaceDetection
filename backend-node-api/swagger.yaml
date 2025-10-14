@@ -1,0 +1,1127 @@
+openapi: 3.0.0
+info:
+  title: Dynamic User Management API
+  version: 1.0.0
+  description: A comprehensive API for managing dynamic user schemas and CSV imports with multi-tenant support
+servers:
+  - url: http://localhost:3000
+    description: Development server
+
+tags:
+- name: users
+  description: users API
+- name: schemas
+  description: Dynamic User Schema Management API
+- name: dynamic-users
+  description: Dynamic User Management API
+
+paths:
+  # === ORIGINAL USER ENDPOINTS ===
+  /users:
+    get:
+      tags:
+      - users
+      summary: Find All Users
+      responses:
+        200:
+          description: 'OK'
+        500:
+          description: 'Server Error'
+    post:
+      tags:
+      - users
+      summary: Add User
+      requestBody:
+        description: user Data
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/users'
+      responses:
+        201:
+          description: 'Created'
+        400:
+          description: 'Bad Request'
+        409:
+          description: 'Conflict'
+        500:
+          description: 'Server Error'
+
+  /users/{id}:
+    get:
+      tags:
+      - users
+      summary: Find User By Id
+      parameters:
+      - name: id
+        in: path
+        description: User Id
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+        409:
+          description: 'Conflict'
+        500:
+          description: 'Server Error'
+    put:
+      tags:
+      - users
+      summary: Update User By Id
+      parameters:
+      - name: id
+        in: path
+        description: user Id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        description: user Data
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/users'
+      responses:
+        200:
+          description: 'OK'
+        400:
+          description: 'Bad Request'
+        409:
+          description: 'Conflict'
+        500:
+          description: 'Server Error'
+    delete:
+      tags:
+      - users
+      summary: Delete User By Id
+      parameters:
+      - name: id
+        in: path
+        description: user Id
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+        409:
+          description: 'Conflict'
+        500:
+          description: 'Server Error'
+
+  # === SCHEMA MANAGEMENT ENDPOINTS ===
+  /schemas:
+    post:
+      tags:
+      - schemas
+      summary: Create a new user schema
+      parameters:
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      - name: x-user-id
+        in: header
+        description: Admin User ID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        description: Schema Data
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/createSchema'
+      responses:
+        201:
+          description: 'Schema Created Successfully'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schemaResponse'
+        400:
+          description: 'Bad Request - Invalid schema data'
+        409:
+          description: 'Conflict - Schema name already exists'
+        500:
+          description: 'Server Error'
+    get:
+      tags:
+      - schemas
+      summary: Get schemas with pagination and filtering
+      parameters:
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Page number
+        schema:
+          type: integer
+          default: 1
+      - name: limit
+        in: query
+        description: Items per page
+        schema:
+          type: integer
+          default: 10
+      - name: schemaName
+        in: query
+        description: Filter by schema name
+        schema:
+          type: string
+      - name: isActive
+        in: query
+        description: Filter by active status
+        schema:
+          type: boolean
+          default: true
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schemasListResponse'
+        400:
+          description: 'Bad Request - Missing tenant ID'
+        500:
+          description: 'Server Error'
+
+  /schemas/{schemaId}:
+    get:
+      tags:
+      - schemas
+      summary: Get schema by ID
+      parameters:
+      - name: schemaId
+        in: path
+        description: Schema ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schemaResponse'
+        404:
+          description: 'Schema not found'
+        500:
+          description: 'Server Error'
+    put:
+      tags:
+      - schemas
+      summary: Update schema
+      parameters:
+      - name: schemaId
+        in: path
+        description: Schema ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        description: Update Schema Data
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/updateSchema'
+      responses:
+        200:
+          description: 'Schema Updated Successfully'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schemaResponse'
+        400:
+          description: 'Bad Request'
+        404:
+          description: 'Schema not found'
+        500:
+          description: 'Server Error'
+    delete:
+      tags:
+      - schemas
+      summary: Delete schema (soft delete)
+      parameters:
+      - name: schemaId
+        in: path
+        description: Schema ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'Schema Deleted Successfully'
+        404:
+          description: 'Schema not found'
+        500:
+          description: 'Server Error'
+
+  /schemas/name/{schemaName}:
+    get:
+      tags:
+      - schemas
+      summary: Get active schema by name
+      parameters:
+      - name: schemaName
+        in: path
+        description: Schema Name
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schemaResponse'
+        404:
+          description: 'Schema not found'
+        500:
+          description: 'Server Error'
+
+  # === DYNAMIC USER MANAGEMENT ENDPOINTS ===
+  /dynamic-users:
+    post:
+      tags:
+      - dynamic-users
+      summary: Create a new dynamic user
+      parameters:
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        description: Dynamic User Data
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/createDynamicUser'
+      responses:
+        201:
+          description: 'Dynamic User Created Successfully'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/dynamicUserResponse'
+        400:
+          description: 'Bad Request - Validation failed'
+        500:
+          description: 'Server Error'
+    get:
+      tags:
+      - dynamic-users
+      summary: Get dynamic users with pagination and filtering
+      parameters:
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Page number
+        schema:
+          type: integer
+          default: 1
+      - name: limit
+        in: query
+        description: Items per page
+        schema:
+          type: integer
+          default: 10
+      - name: schemaId
+        in: query
+        description: Filter by schema ID
+        schema:
+          type: string
+      - name: search
+        in: query
+        description: Search in user data
+        schema:
+          type: string
+      - name: importBatch
+        in: query
+        description: Filter by import batch ID
+        schema:
+          type: string
+      - name: isActive
+        in: query
+        description: Filter by active status
+        schema:
+          type: boolean
+          default: true
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/dynamicUsersListResponse'
+        400:
+          description: 'Bad Request'
+        500:
+          description: 'Server Error'
+
+  /dynamic-users/{userId}:
+    get:
+      tags:
+      - dynamic-users
+      summary: Get dynamic user by ID
+      parameters:
+      - name: userId
+        in: path
+        description: User ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/dynamicUserResponse'
+        404:
+          description: 'User not found'
+        500:
+          description: 'Server Error'
+    put:
+      tags:
+      - dynamic-users
+      summary: Update dynamic user
+      parameters:
+      - name: userId
+        in: path
+        description: User ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        description: Update User Data
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/updateDynamicUser'
+      responses:
+        200:
+          description: 'User Updated Successfully'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/dynamicUserResponse'
+        400:
+          description: 'Bad Request - Validation failed'
+        404:
+          description: 'User not found'
+        500:
+          description: 'Server Error'
+    delete:
+      tags:
+      - dynamic-users
+      summary: Delete dynamic user (soft delete)
+      parameters:
+      - name: userId
+        in: path
+        description: User ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'User Deleted Successfully'
+        404:
+          description: 'User not found'
+        500:
+          description: 'Server Error'
+
+  /dynamic-users/upload-csv:
+    post:
+      tags:
+      - dynamic-users
+      summary: Upload CSV file to create multiple users
+      parameters:
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      - name: x-user-id
+        in: header
+        description: Admin User ID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                csvFile:
+                  type: string
+                  format: binary
+                  description: CSV file to upload
+                schemaId:
+                  type: string
+                  description: Schema ID to validate against
+              required:
+                - csvFile
+                - schemaId
+      responses:
+        202:
+          description: 'CSV Import Started Successfully'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/csvImportResponse'
+        400:
+          description: 'Bad Request - Invalid file or missing parameters'
+        500:
+          description: 'Server Error'
+
+  /dynamic-users/import-status/{batchId}:
+    get:
+      tags:
+      - dynamic-users
+      summary: Get import status
+      parameters:
+      - name: batchId
+        in: path
+        description: Import Batch ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/importStatusResponse'
+        404:
+          description: 'Import batch not found'
+        500:
+          description: 'Server Error'
+
+  /dynamic-users/cancel-import/{batchId}:
+    post:
+      tags:
+      - dynamic-users
+      summary: Cancel import
+      parameters:
+      - name: batchId
+        in: path
+        description: Import Batch ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'Import Cancelled Successfully'
+        400:
+          description: 'Bad Request - Cannot cancel completed import'
+        404:
+          description: 'Import batch not found'
+        500:
+          description: 'Server Error'
+
+  /dynamic-users/import-history:
+    get:
+      tags:
+      - dynamic-users
+      summary: Get import history
+      parameters:
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Page number
+        schema:
+          type: integer
+          default: 1
+      - name: limit
+        in: query
+        description: Items per page
+        schema:
+          type: integer
+          default: 10
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/importHistoryResponse'
+        400:
+          description: 'Bad Request'
+        500:
+          description: 'Server Error'
+
+  /dynamic-users/batch/{batchId}:
+    get:
+      tags:
+      - dynamic-users
+      summary: Get users by import batch
+      parameters:
+      - name: batchId
+        in: path
+        description: Import Batch ID
+        required: true
+        schema:
+          type: string
+      - name: x-tenant-id
+        in: header
+        description: Tenant ID
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: 'OK'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/batchUsersResponse'
+        404:
+          description: 'Batch not found'
+        500:
+          description: 'Server Error'
+
+components:
+  schemas:
+    users:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          description: user Email
+        password:
+          type: string
+          description: user Password
+
+    fieldDefinition:
+      type: object
+      required:
+        - name
+        - type
+        - required
+      properties:
+        name:
+          type: string
+          description: Field name
+          example: "firstName"
+        type:
+          type: string
+          enum: [string, number, boolean, date, email]
+          description: Field data type
+          example: "string"
+        required:
+          type: boolean
+          description: Whether field is required
+          example: true
+        unique:
+          type: boolean
+          description: Whether field must be unique
+          example: false
+        minLength:
+          type: integer
+          description: Minimum length for string fields
+          example: 2
+        maxLength:
+          type: integer
+          description: Maximum length for string fields
+          example: 50
+        min:
+          type: number
+          description: Minimum value for number fields
+          example: 18
+        max:
+          type: number
+          description: Maximum value for number fields
+          example: 120
+        pattern:
+          type: string
+          description: Regex pattern for validation
+          example: "^[A-Za-z]+$"
+        defaultValue:
+          description: Default value for the field
+          example: true
+
+    createSchema:
+      type: object
+      required:
+        - schemaName
+        - fields
+      properties:
+        tenantId:
+          type: string
+          description: Tenant ID (can be provided in header)
+          example: "company-abc-123"
+        schemaName:
+          type: string
+          description: Name of the schema
+          example: "Employee Schema"
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/fieldDefinition'
+          description: Array of field definitions
+        version:
+          type: integer
+          description: Schema version
+          example: 1
+        createdBy:
+          type: string
+          description: User who created the schema
+          example: "admin-user-123"
+
+    updateSchema:
+      type: object
+      properties:
+        schemaName:
+          type: string
+          description: Updated schema name
+          example: "Updated Employee Schema"
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/fieldDefinition'
+          description: Updated field definitions
+        isActive:
+          type: boolean
+          description: Schema active status
+          example: true
+
+    schemaResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Schema created successfully"
+        data:
+          type: object
+          properties:
+            _id:
+              type: string
+              example: "64a1b2c3d4e5f6789abcdef0"
+            tenantId:
+              type: string
+              example: "company-abc-123"
+            schemaName:
+              type: string
+              example: "Employee Schema"
+            version:
+              type: integer
+              example: 1
+            fields:
+              type: array
+              items:
+                $ref: '#/components/schemas/fieldDefinition'
+            isActive:
+              type: boolean
+              example: true
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+            createdBy:
+              type: string
+              example: "admin-user-123"
+
+    schemasListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              _id:
+                type: string
+              tenantId:
+                type: string
+              schemaName:
+                type: string
+              version:
+                type: integer
+              fields:
+                type: array
+                items:
+                  $ref: '#/components/schemas/fieldDefinition'
+              isActive:
+                type: boolean
+              createdAt:
+                type: string
+                format: date-time
+              updatedAt:
+                type: string
+                format: date-time
+        pagination:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 50
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 10
+            totalPages:
+              type: integer
+              example: 5
+
+    createDynamicUser:
+      type: object
+      required:
+        - schemaId
+        - userData
+      properties:
+        tenantId:
+          type: string
+          description: Tenant ID (can be provided in header)
+          example: "company-abc-123"
+        schemaId:
+          type: string
+          description: Schema ID to validate against
+          example: "64a1b2c3d4e5f6789abcdef0"
+        userData:
+          type: object
+          description: Dynamic user data based on schema
+          example:
+            firstName: "John"
+            lastName: "Doe"
+            email: "john.doe@company.com"
+            age: 30
+        importBatch:
+          type: string
+          description: Import batch ID (for CSV imports)
+          example: "batch-uuid-123"
+
+    updateDynamicUser:
+      type: object
+      properties:
+        userData:
+          type: object
+          description: Updated user data
+          example:
+            firstName: "Updated John"
+            age: 35
+        isActive:
+          type: boolean
+          description: User active status
+          example: true
+
+    dynamicUserResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Dynamic user created successfully"
+        data:
+          type: object
+          properties:
+            _id:
+              type: string
+              example: "64a1b2c3d4e5f6789abcdef1"
+            tenantId:
+              type: string
+              example: "company-abc-123"
+            schemaId:
+              type: string
+              example: "64a1b2c3d4e5f6789abcdef0"
+            schemaVersion:
+              type: integer
+              example: 1
+            userData:
+              type: object
+              example:
+                firstName: "John"
+                lastName: "Doe"
+                email: "john.doe@company.com"
+                age: 30
+            isActive:
+              type: boolean
+              example: true
+            importBatch:
+              type: string
+              example: "batch-uuid-123"
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    dynamicUsersListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              _id:
+                type: string
+              tenantId:
+                type: string
+              schemaId:
+                type: string
+              userData:
+                type: object
+              isActive:
+                type: boolean
+              createdAt:
+                type: string
+                format: date-time
+        pagination:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 100
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 10
+            totalPages:
+              type: integer
+              example: 10
+
+    csvImportResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "CSV import started. Use the batch ID to track progress."
+        data:
+          type: object
+          properties:
+            batchId:
+              type: string
+              example: "550e8400-e29b-41d4-a716-446655440000"
+
+    importStatusResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            batchId:
+              type: string
+              example: "550e8400-e29b-41d4-a716-446655440000"
+            tenantId:
+              type: string
+              example: "company-abc-123"
+            schemaId:
+              type: string
+              example: "64a1b2c3d4e5f6789abcdef0"
+            fileName:
+              type: string
+              example: "employees.csv"
+            status:
+              type: string
+              enum: [processing, completed, failed, cancelled]
+              example: "completed"
+            totalRecords:
+              type: integer
+              example: 1000
+            successfulRecords:
+              type: integer
+              example: 985
+            failedRecords:
+              type: integer
+              example: 15
+            createdAt:
+              type: string
+              format: date-time
+            completedAt:
+              type: string
+              format: date-time
+            errors:
+              type: array
+              items:
+                type: object
+                properties:
+                  row:
+                    type: integer
+                    example: 5
+                  field:
+                    type: string
+                    example: "email"
+                  message:
+                    type: string
+                    example: "Email format is invalid"
+                  data:
+                    type: object
+                    example:
+                      email: "invalid-email"
+
+    importHistoryResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              batchId:
+                type: string
+              tenantId:
+                type: string
+              status:
+                type: string
+              totalRecords:
+                type: integer
+              successfulRecords:
+                type: integer
+              failedRecords:
+                type: integer
+              createdAt:
+                type: string
+                format: date-time
+        pagination:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 25
+            page:
+              type: integer
+              example: 1
+            limit:
+              type: integer
+              example: 10
+            totalPages:
+              type: integer
+              example: 3
+
+    batchUsersResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              _id:
+                type: string
+              tenantId:
+                type: string
+              userData:
+                type: object
+              isActive:
+                type: boolean
