@@ -1,15 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  VideoCameraIcon, 
-  PlayIcon, 
-  StopIcon, 
+import {
+  VideoCameraIcon,
+  PlayIcon,
+  StopIcon,
   Cog6ToothIcon,
-  UsersIcon,
-  CalendarIcon 
+  UsersIcon
 } from '@heroicons/react/24/outline';
 import Button from './ui/Button';
 import { apiService } from '../services/api';
+import { humanFaceService } from '../services/humanFaceService';
 import toast from 'react-hot-toast';
+import axios from 'axios';
 
 interface RecognizedFace {
   id: string;
@@ -66,24 +67,45 @@ const SimpleAttendanceDashboard: React.FC = () => {
     averageConfidence: 0,
   });
 
+  const [storedEmbeddings, setStoredEmbeddings] = useState<Array<{
+    userId: string;
+    name: string;
+    embedding: number[];
+  }>>([]);
+  const [isHumanInitialized, setIsHumanInitialized] = useState(false);
+
   useEffect(() => {
     loadInitialData();
+    initializeHuman();
   }, []);
+
+  const initializeHuman = async () => {
+    try {
+      toast.loading('Loading face detection models...', { id: 'human-init' });
+      await humanFaceService.initialize();
+      setIsHumanInitialized(true);
+      toast.success('Face detection ready!', { id: 'human-init' });
+    } catch (error) {
+      console.error('Failed to initialize Human:', error);
+      toast.error('Failed to load face detection models', { id: 'human-init' });
+    }
+  };
 
   const loadInitialData = async () => {
     try {
       const [eventsRes, camerasRes] = await Promise.all([
         apiService.getActiveEvents(),
-        apiService.getActiveCameras()
+        apiService.getActiveCameras(),
+        loadStoredEmbeddings()
       ]);
-      
+
       if (eventsRes.success) {
         setEvents(eventsRes.data);
         if (eventsRes.data.length > 0) {
           setSettings(prev => ({ ...prev, selectedEvent: eventsRes.data[0]._id }));
         }
       }
-      
+
       if (camerasRes.success) {
         setCameras(camerasRes.data);
         if (camerasRes.data.length > 0) {
@@ -93,6 +115,21 @@ const SimpleAttendanceDashboard: React.FC = () => {
     } catch (error) {
       console.error('Error loading initial data:', error);
       toast.error('Failed to load events and cameras');
+    }
+  };
+
+  const loadStoredEmbeddings = async () => {
+    try {
+      const response = await axios.get('/api/embeddings/all');
+      if (response.data.success) {
+        setStoredEmbeddings(response.data.embeddings);
+        console.log(`Loaded ${response.data.embeddings.length} stored face embeddings`);
+        return true;
+      }
+    } catch (error) {
+      console.error('Error loading embeddings:', error);
+      toast.error('Failed to load face database');
+      return false;
     }
   };
 
@@ -149,7 +186,7 @@ const SimpleAttendanceDashboard: React.FC = () => {
                 });
               });
               
-              hls.on(Hls.Events.ERROR, (event, data) => {
+              hls.on(Hls.Events.ERROR, (_event: any, data: any) => {
                 console.error('HLS error:', data);
                 if (data.fatal) {
                   setError('Live stream error: ' + data.details);
@@ -254,135 +291,113 @@ const SimpleAttendanceDashboard: React.FC = () => {
     }
   };
 
-  // Capture frame and perform face recognition
+  // Capture frame and perform face recognition using Human library
   const performFaceDetection = async () => {
+    if (!isHumanInitialized) {
+      console.warn('Human face service not initialized yet');
+      return;
+    }
+
+    if (!videoRef.current || !canvasRef.current) return;
+
     try {
-      const selectedCamera = cameras.find(cam => cam._id === settings.selectedCamera);
-      let imageBase64 = '';
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
-      if (selectedCamera && selectedCamera.type === 'rtsp') {
-        // For RTSP cameras, capture frame via API
-        console.log('Capturing frame from RTSP camera...');
-        const response = await apiService.captureFrameFromCamera(selectedCamera._id);
-        
-        if (response.success && response.data.frameBase64) {
-          imageBase64 = response.data.frameBase64;
-          console.log('RTSP frame captured successfully');
-        } else {
-          console.error('Failed to capture RTSP frame:', response.message);
-          return;
-        }
-      } else {
-        // For webcam, use canvas capture
-        if (!videoRef.current || !canvasRef.current) return;
-        
-        const canvas = canvasRef.current;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+      // Set canvas size to match video
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
 
-        // Set canvas size to match video
-        canvas.width = videoRef.current.videoWidth;
-        canvas.height = videoRef.current.videoHeight;
-        
-        // Draw current video frame to canvas
-        ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-        
-        // Convert to base64
-        imageBase64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+      if (canvas.width === 0 || canvas.height === 0) {
+        console.warn('Video not ready yet');
+        return;
       }
 
-      // Call face recognition API
-      const response = await apiService.recognizeFace(imageBase64);
-      
-      if (response.results && response.results.length > 0) {
-        const detections = response.results
-          .filter((det: any) => det.similarity_score >= settings.confidenceThreshold)
-          .map((det: any) => ({
-            id: `detection-${Date.now()}-${Math.random()}`,
-            name: det.name || 'Unknown Person',
-            confidence: det.similarity_score,
-            timestamp: new Date(),
-            userId: det.user_id,
-            boundingBox: det.bbox
-          }));
-        
-        if (detections.length > 0) {
-          setRecognizedFaces(prev => {
-            const updated = [...detections, ...prev].slice(0, 50);
-            
-            // Update stats
-            const unique = new Set(updated.map(f => f.name)).size;
-            const avgConfidence = updated.reduce((sum, f) => sum + f.confidence, 0) / updated.length;
-            
-            setStats({
-              totalDetections: updated.length,
-              uniquePersons: unique,
-              averageConfidence: Math.round(avgConfidence * 100) / 100,
-            });
+      // Draw current video frame to canvas
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            return updated;
-          });
-          
-          // Mark attendance if event is selected
-          if (settings.selectedEvent && settings.selectedCamera) {
-            await markAttendanceFromDetection(detections, imageBase64);
+      // Detect faces using Human library in browser
+      console.log('Detecting faces in browser...');
+      const faces = await humanFaceService.detectFacesFromCanvas(canvas);
+
+      if (faces.length === 0) {
+        console.log('No faces detected in current frame');
+        return;
+      }
+
+      console.log(`Detected ${faces.length} face(s)`);
+
+      // Match each detected face against stored embeddings
+      const detections: RecognizedFace[] = [];
+
+      for (const face of faces) {
+        // Match face locally in browser
+        const match = humanFaceService.matchFace(
+          face.embedding,
+          storedEmbeddings,
+          settings.confidenceThreshold
+        );
+
+        if (match) {
+          const detection: RecognizedFace = {
+            id: `detection-${Date.now()}-${Math.random()}`,
+            name: match.name,
+            confidence: match.similarity,
+            timestamp: new Date(),
+            userId: match.userId,
+            boundingBox: face.bbox
+          };
+
+          detections.push(detection);
+          console.log(`Recognized: ${match.name} (${Math.round(match.similarity * 100)}%)`);
+
+          // Send embedding to backend for attendance marking
+          if (settings.selectedEvent && settings.selectedCamera && match.userId) {
+            await markAttendanceFromEmbedding(match.userId, face.embedding);
           }
         }
       }
+
+      if (detections.length > 0) {
+        setRecognizedFaces(prev => {
+          const updated = [...detections, ...prev].slice(0, 50);
+
+          // Update stats
+          const unique = new Set(updated.map(f => f.name)).size;
+          const avgConfidence = updated.reduce((sum, f) => sum + f.confidence, 0) / updated.length;
+
+          setStats({
+            totalDetections: updated.length,
+            uniquePersons: unique,
+            averageConfidence: Math.round(avgConfidence * 100) / 100,
+          });
+
+          return updated;
+        });
+      }
     } catch (error) {
       console.error('Face detection error:', error);
-      // Fallback to simulation for demo purposes
-      simulateFaceDetection();
+      toast.error('Face detection failed');
     }
   };
 
-  // Mark attendance from detection
-  const markAttendanceFromDetection = async (detections: RecognizedFace[], imageBase64: string) => {
+  // Mark attendance from embedding
+  const markAttendanceFromEmbedding = async (userId: string, embedding: number[]) => {
     if (!settings.selectedEvent || !settings.selectedCamera) return;
-    
+
     try {
-      await apiService.processLiveFeedForAttendance(
-        settings.selectedEvent,
-        settings.selectedCamera,
-        imageBase64
-      );
+      // Send embedding to backend for attendance marking
+      await axios.post('/api/attendance/mark-from-embedding', {
+        eventId: settings.selectedEvent,
+        cameraId: settings.selectedCamera,
+        userId,
+        embedding,
+        timestamp: new Date().toISOString()
+      });
     } catch (error) {
       console.error('Error marking attendance:', error);
-    }
-  };
-
-  // Fallback simulation for demo purposes
-  const simulateFaceDetection = () => {
-    const mockFaces = [
-      { name: 'John Doe', confidence: 0.95 },
-      { name: 'Jane Smith', confidence: 0.87 },
-      { name: 'Mike Johnson', confidence: 0.82 },
-    ];
-
-    if (Math.random() > 0.6) { // 40% chance of detection
-      const randomFace = mockFaces[Math.floor(Math.random() * mockFaces.length)];
-      const newDetection: RecognizedFace = {
-        id: `detection-${Date.now()}`,
-        name: randomFace.name,
-        confidence: randomFace.confidence,
-        timestamp: new Date(),
-      };
-
-      setRecognizedFaces(prev => {
-        const updated = [newDetection, ...prev].slice(0, 50);
-        
-        // Update stats
-        const unique = new Set(updated.map(f => f.name)).size;
-        const avgConfidence = updated.reduce((sum, f) => sum + f.confidence, 0) / updated.length;
-        
-        setStats({
-          totalDetections: updated.length,
-          uniquePersons: unique,
-          averageConfidence: Math.round(avgConfidence * 100) / 100,
-        });
-
-        return updated;
-      });
     }
   };
 
@@ -391,7 +406,17 @@ const SimpleAttendanceDashboard: React.FC = () => {
       toast.error('Please select an event first');
       return;
     }
-    
+
+    if (!isHumanInitialized) {
+      toast.error('Face detection is still loading. Please wait...');
+      return;
+    }
+
+    if (storedEmbeddings.length === 0) {
+      toast.error('No face embeddings found. Please register users first.');
+      return;
+    }
+
     setLoading(true);
     try {
       await initCamera();
@@ -650,11 +675,20 @@ const SimpleAttendanceDashboard: React.FC = () => {
                     <VideoCameraIcon className="h-16 w-16 mx-auto mb-4 text-gray-500" />
                     <p className="text-lg font-semibold mb-2">Camera Inactive</p>
                     <p className="text-gray-300">
-                      {!settings.selectedEvent 
-                        ? 'Please select an event in settings first' 
+                      {!isHumanInitialized
+                        ? 'Loading face detection models...'
+                        : !settings.selectedEvent
+                        ? 'Please select an event in settings first'
+                        : storedEmbeddings.length === 0
+                        ? 'No registered faces found. Please register users first.'
                         : 'Start recognition to begin live detection'
                       }
                     </p>
+                    {isHumanInitialized && storedEmbeddings.length > 0 && (
+                      <p className="text-sm text-green-400 mt-2">
+                        ✓ {storedEmbeddings.length} face(s) loaded
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

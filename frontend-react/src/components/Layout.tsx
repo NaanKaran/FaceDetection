@@ -10,18 +10,20 @@ import {
   VideoCameraIcon,
   CalendarIcon,
   EyeIcon,
+  UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import clsx from 'clsx';
 
 interface LayoutProps {
   children: ReactNode;
-  currentView: 'dashboard' | 'schemas' | 'users' | 'upload' | 'attendance' | 'cameras' | 'events';
-  onViewChange: (view: 'dashboard' | 'schemas' | 'users' | 'upload' | 'attendance' | 'cameras' | 'events') => void;
+  currentView: 'dashboard' | 'schemas' | 'users' | 'upload' | 'attendance' | 'cameras' | 'events' | 'register-faces';
+  onViewChange: (view: 'dashboard' | 'schemas' | 'users' | 'upload' | 'attendance' | 'cameras' | 'events' | 'register-faces') => void;
 }
 
 const navigation = [
   { name: 'Dashboard', id: 'dashboard', icon: HomeIcon },
   { name: 'Live Attendance', id: 'attendance', icon: EyeIcon },
+  { name: 'Register Faces', id: 'register-faces', icon: UserGroupIcon },
   { name: 'Cameras', id: 'cameras', icon: VideoCameraIcon },
   { name: 'Events', id: 'events', icon: CalendarIcon },
   { name: 'Schemas', id: 'schemas', icon: DocumentTextIcon },
@@ -114,8 +116,9 @@ const Layout: FC<LayoutProps> = ({ children, currentView, onViewChange }) => {
           
           <div className="flex items-center space-x-4">
             <h2 className="text-lg font-semibold text-gray-900 capitalize">
-              {currentView === 'dashboard' ? 'Dashboard' : 
+              {currentView === 'dashboard' ? 'Dashboard' :
                currentView === 'attendance' ? 'Live Attendance' :
+               currentView === 'register-faces' ? 'Batch Face Registration' :
                currentView === 'cameras' ? 'Camera Management' :
                currentView === 'events' ? 'Event Management' :
                currentView === 'schemas' ? 'Schema Management' :

@@ -41,47 +41,8 @@ services:
       timeout: 10s
       retries: 3
 
-  # Face Detection Service (Python/FastAPI)
-  face-detection-service:
-    build:
-      context: ./face-detection-service
-      dockerfile: Dockerfile
-    container_name: attendance_face_service
-    restart: unless-stopped
-    environment:
-      - PORT=8000
-      - HOST=0.0.0.0
-      - LOG_LEVEL=info
-      - DEBUG=false
-      - PINECONE_API_KEY=${PINECONE_API_KEY}
-      - PINECONE_ENVIRONMENT=${PINECONE_ENVIRONMENT}
-      - PINECONE_INDEX_NAME=${PINECONE_INDEX_NAME:-face-embeddings}
-      - FACE_DETECTION_SIZE=(640,640)
-      - FACE_THRESHOLD=0.7
-      - MAX_FACES_PER_IMAGE=10
-      - MAX_FILE_SIZE=10485760
-      - ALLOWED_EXTENSIONS=jpg,jpeg,png,bmp,webp
-    ports:
-      - "8000:8000"
-    volumes:
-      - face_uploads:/app/uploads
-      - face_logs:/app/logs
-    networks:
-      - attendance_network
-    depends_on:
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    deploy:
-      resources:
-        limits:
-          memory: 2G
-        reservations:
-          memory: 1G
+  # Face Detection Service - Now integrated into backend-node-api
+  # Removed Python/FastAPI service - using @vladmandic/human in Node.js
 
   # Backend API Service (Node.js/TypeScript)
   backend-node-api:
@@ -100,7 +61,8 @@ services:
       - JWT_SECRET=${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
       - JWT_EXPIRES_IN=7d
       - CORS_ORIGIN=http://localhost:5173,http://localhost:3001
-      - FACE_DETECTION_SERVICE_URL=http://face-detection-service:8000
+      - FACE_THRESHOLD=0.5
+      - MAX_FACES_PER_IMAGE=10
       - MAX_FILE_SIZE=10485760
       - UPLOAD_DIR=/app/uploads
       - LOG_LEVEL=info
@@ -115,8 +77,6 @@ services:
       mongodb:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      face-detection-service:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
@@ -137,7 +97,6 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_API_URL=http://localhost:3000
-        - VITE_FACE_SERVICE_URL=http://localhost:8000
         - VITE_WS_URL=ws://localhost:3000
     container_name: attendance_frontend
     restart: unless-stopped
@@ -173,7 +132,6 @@ services:
     depends_on:
       - frontend-react
       - backend-node-api
-      - face-detection-service
     profiles:
       - production
 
@@ -221,10 +179,6 @@ volumes:
   mongodb_data:
     driver: local
   redis_data:
-    driver: local
-  face_uploads:
-    driver: local
-  face_logs:
     driver: local
   backend_uploads:
     driver: local

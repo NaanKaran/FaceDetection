@@ -2,10 +2,9 @@ import { Service } from 'typedi';
 import { DynamicUserModel, IDynamicUser } from '@/models/dynamic-user.model';
 import { HttpException } from '@/exceptions/HttpException';
 import { logger } from '@/utils/logger';
-import axios from 'axios';
+import { EmbeddingService } from '@/services/embedding.service';
 import * as fs from 'fs';
 import * as path from 'path';
-import FormData from 'form-data';
 
 export interface FaceSyncResult {
   totalUsers: number;
@@ -19,7 +18,7 @@ export interface FaceSyncResult {
 
 @Service()
 export class FaceSyncService {
-  private faceDetectionServiceUrl = process.env.FACE_DETECTION_SERVICE_URL || 'http://localhost:8000';
+  constructor(private embeddingService: EmbeddingService) {}
 
   /**
    * Sync all users with face images to face-detection-service
@@ -120,29 +119,20 @@ export class FaceSyncService {
   }
 
   /**
-   * Remove user from face-detection-service
+   * Remove user from face service
    */
   public async removeUserFromFaceService(userId: string): Promise<{
     success: boolean;
     message: string;
   }> {
     try {
-      const response = await axios.delete(`${this.faceDetectionServiceUrl}/api/v1/faces/user/${userId}`, {
-        timeout: 10000
-      });
+      const result = await this.embeddingService.deleteUserEmbeddings(userId);
 
-      if (response.status === 200) {
-        logger.info(`User ${userId} removed from face service`);
-        return {
-          success: true,
-          message: 'User removed from face service'
-        };
-      } else {
-        return {
-          success: false,
-          message: `Failed to remove user from face service: ${response.statusText}`
-        };
-      }
+      logger.info(`User ${userId} removed from face service - ${result.deletedCount} embeddings deleted`);
+      return {
+        success: result.success,
+        message: result.message
+      };
     } catch (error) {
       logger.error(`Error removing user from face service: ${error.message}`);
       return {
@@ -161,22 +151,16 @@ export class FaceSyncService {
     stats?: any;
   }> {
     try {
-      const [healthResponse, statsResponse] = await Promise.allSettled([
-        axios.get(`${this.faceDetectionServiceUrl}/health`, { timeout: 5000 }),
-        axios.get(`${this.faceDetectionServiceUrl}/api/v1/faces/stats`, { timeout: 5000 })
-      ]);
-
-      const isHealthy = healthResponse.status === 'fulfilled' && healthResponse.value.status === 200;
-      
-      let stats = undefined;
-      if (statsResponse.status === 'fulfilled') {
-        stats = statsResponse.value.data;
-      }
+      const stats = await this.embeddingService.getStats();
 
       return {
-        isHealthy,
-        message: isHealthy ? 'Face service is healthy' : 'Face service is not responding',
-        stats
+        isHealthy: true,
+        message: 'Face service is healthy',
+        stats: {
+          total_faces: stats.totalEmbeddings,
+          total_users: stats.totalUsers,
+          last_updated: stats.lastUpdated
+        }
       };
     } catch (error) {
       return {
@@ -250,7 +234,7 @@ export class FaceSyncService {
   }
 
   /**
-   * Register face with face-detection-service
+   * Register face with face service (embedding will be sent from frontend)
    */
   private async registerFaceWithService(user: IDynamicUser, imagePath: string): Promise<{
     success: boolean;
@@ -258,45 +242,18 @@ export class FaceSyncService {
     faceId?: string;
   }> {
     try {
-      // Create form data
-      const form = new FormData();
-      form.append('user_id', user._id.toString());
-      form.append('name', this.extractUserName(user));
-      form.append('file', fs.createReadStream(imagePath));
-      
-      // Add metadata
-      const metadata = {
-        tenantId: user.tenantId,
-        schemaId: user.schemaId.toString(),
-        importBatch: user.importBatch
+      // Note: Frontend will handle face detection and send embeddings
+      // This method is kept for backward compatibility but should be updated
+      // to receive embeddings from the client
+
+      logger.warn(`registerFaceWithService called but face detection is now client-side. Image: ${imagePath}`);
+
+      return {
+        success: false,
+        message: 'Face detection must be done on the client side. Please use the embedding API.'
       };
-      form.append('metadata', JSON.stringify(metadata));
-
-      const response = await axios.post(
-        `${this.faceDetectionServiceUrl}/api/v1/faces/register`,
-        form,
-        {
-          headers: {
-            ...form.getHeaders(),
-          },
-          timeout: 30000
-        }
-      );
-
-      if (response.status === 200 && response.data.face_id) {
-        return {
-          success: true,
-          message: response.data.message || 'Face registered successfully',
-          faceId: response.data.face_id
-        };
-      } else {
-        return {
-          success: false,
-          message: response.data.message || 'Failed to register face'
-        };
-      }
     } catch (error) {
-      logger.error(`Error registering face with service: ${error.message}`);
+      logger.error(`Error in registerFaceWithService: ${error.message}`);
       return {
         success: false,
         message: `Registration failed: ${error.message}`

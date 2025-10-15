@@ -6,7 +6,7 @@ import { CreateAttendanceDto, UpdateAttendanceDto, AttendanceQueryDto, MarkAtten
 import { HttpException } from '@/exceptions/HttpException';
 import { logger } from '@/utils/logger';
 import { Types } from 'mongoose';
-import axios from 'axios';
+import { EmbeddingService } from '@/services/embedding.service';
 
 export interface AttendanceListResponse {
   attendances: IAttendance[];
@@ -25,7 +25,7 @@ export interface FaceRecognitionResult {
 
 @Service()
 export class AttendanceService {
-  private faceDetectionServiceUrl = process.env.FACE_DETECTION_SERVICE_URL || 'http://localhost:8000';
+  constructor(private embeddingService: EmbeddingService) {}
 
   /**
    * Get attendance records with filtering and pagination
@@ -461,28 +461,26 @@ export class AttendanceService {
   }
 
   /**
-   * Recognize face using face-detection-service
+   * Recognize face using embedding matching (embeddings sent from frontend)
+   * Note: Face detection is now done on the client side
    */
-  private async recognizeFace(imageBase64: string): Promise<FaceRecognitionResult[]> {
+  private async recognizeFace(embedding: number[]): Promise<FaceRecognitionResult[]> {
     try {
-      const response = await axios.post(`${this.faceDetectionServiceUrl}/api/v1/faces/recognize/base64`, {
-        image_base64: imageBase64
-      }, {
-        timeout: 10000
-      });
-
-      if (response.data && response.data.results) {
-        return response.data.results
-          .filter((result: any) => result.is_match)
-          .map((result: any) => ({
-            userId: result.user_id,
-            confidence: result.similarity_score,
-            faceId: result.face_id,
-            bbox: result.bbox
-          }));
+      if (!embedding || !Array.isArray(embedding)) {
+        logger.warn('Invalid embedding provided for recognition');
+        return [];
       }
 
-      return [];
+      // Search for similar embeddings
+      const results = await this.embeddingService.searchSimilar(embedding, 1, 0.5);
+
+      // Map results to expected format
+      return results.map(r => ({
+        userId: r.userId,
+        confidence: r.similarity,
+        faceId: r.faceId,
+        bbox: []
+      }));
     } catch (error) {
       logger.error(`Error recognizing face: ${error.message}`);
       return [];

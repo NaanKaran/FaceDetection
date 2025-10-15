@@ -57,7 +57,8 @@ export class DynamicUserService {
         _id: userId,
         tenantId,
         isActive: true,
-      }).populate('schemaId');
+      });
+      // Don't populate schemaId to keep it as ObjectId for proper type handling
 
       if (!user) {
         throw new HttpException(404, 'Dynamic user not found');

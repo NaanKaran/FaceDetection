@@ -8,6 +8,7 @@ import { CameraRoute } from '@routes/camera.route';
 import { EventRoute } from '@routes/event.route';
 import { AttendanceRoute } from '@routes/attendance.route';
 import { FaceSyncRoute } from '@routes/face-sync.route';
+import { EmbeddingRoute } from '@routes/embedding.route';
 import { ValidateEnv } from '@utils/validateEnv';
 
 ValidateEnv();
@@ -22,6 +23,7 @@ const app = new App([
   new EventRoute(),
   new AttendanceRoute(),
   new FaceSyncRoute(),
+  new EmbeddingRoute(),
 ]);
 
 app.listen();

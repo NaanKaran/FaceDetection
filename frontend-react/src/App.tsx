@@ -10,10 +10,11 @@ import DynamicUsersList from './components/DynamicUsersList';
 import SimpleAttendanceDashboard from './components/SimpleAttendanceDashboard';
 import SimpleCameraManager from './components/SimpleCameraManager';
 import SimpleEventManager from './components/SimpleEventManager';
+import BatchFaceRegistration from './components/BatchFaceRegistration';
 import Button from './components/ui/Button';
 import { PlusIcon, DocumentArrowUpIcon } from '@heroicons/react/24/outline';
 
-type ViewType = 'dashboard' | 'schemas' | 'users' | 'upload' | 'attendance' | 'cameras' | 'events';
+type ViewType = 'dashboard' | 'schemas' | 'users' | 'upload' | 'attendance' | 'cameras' | 'events' | 'register-faces';
 
 const AppContent: FC = () => {
   const [currentView, setCurrentView] = useState<ViewType>('dashboard');
@@ -175,6 +176,8 @@ const AppContent: FC = () => {
         return <SimpleCameraManager />;
       case 'events':
         return <SimpleEventManager />;
+      case 'register-faces':
+        return <BatchFaceRegistration />;
       case 'upload':
         // This is handled by the modal, so show users list
         return (

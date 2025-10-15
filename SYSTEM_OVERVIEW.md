@@ -6,30 +6,24 @@ A comprehensive attendance tracking platform that uses real-time face recognitio
 
 ## 🏗️ System Architecture
 
-### Backend Services
+### Services
 
-#### 1. **face-detection-service** (Python/FastAPI)
-- **Purpose**: AI/ML face detection and recognition engine
-- **Technology**: Python, FastAPI, InsightFace, Pinecone
-- **Features**:
-  - Face detection and embedding generation
-  - Face recognition with confidence scoring
-  - Vector similarity search using Pinecone
-  - Live video stream processing
-  - RTSP/IP Camera/Webcam support
-
-#### 2. **backend-node-api** (Node.js/TypeScript)
-- **Purpose**: Main API server and business logic
-- **Technology**: Node.js, TypeScript, Express, MongoDB, Mongoose
+#### 1. **backend-node-api** (Node.js/TypeScript)
+- **Purpose**: Main API server with integrated face detection
+- **Technology**: Node.js, TypeScript, Express, MongoDB, @vladmandic/human
 - **Features**:
   - User management with CSV import
   - Camera configuration management
   - Event creation and management
   - Attendance tracking and reporting
   - Dynamic schema support for flexible user data
-  - Integration with face-detection-service
+  - **Integrated AI-powered face detection and recognition**
+  - Face embedding storage in MongoDB
+  - Live video stream processing
+  - RTSP/IP Camera/Webcam support
+  - Cosine similarity face matching
 
-#### 3. **frontend-react** (React/TypeScript)
+#### 2. **frontend-react** (React/TypeScript)
 - **Purpose**: Modern web interface
 - **Technology**: React, TypeScript, Tailwind CSS, Vite
 - **Features**:
@@ -51,7 +45,7 @@ interface DynamicUser {
   userData: Record<string, any>; // Flexible user data
   isActive: boolean;
   importBatch?: string;
-  faceEmbedding?: number[]; // Stored in face-detection-service
+  faceEmbedding?: number[]; // Stored in MongoDB face_embeddings collection
 }
 ```
 
@@ -117,8 +111,8 @@ interface Attendance {
 ```
 1. Import users via CSV → DynamicUser collection in MongoDB
 2. Extract face images from user data
-3. Process faces through InsightFace → Generate embeddings
-4. Store embeddings in Pinecone vector database
+3. Process faces through @vladmandic/human → Generate embeddings
+4. Store embeddings in MongoDB face_embeddings collection
 5. Users are now ready for recognition
 ```
 
@@ -145,8 +139,8 @@ interface Attendance {
 ```
 1. Start event → Status changes to 'active'
 2. Begin live video streaming from assigned cameras
-3. Face detection runs on video frames (InsightFace)
-4. Face recognition matches against Pinecone database
+3. Face detection runs on video frames (@vladmandic/human)
+4. Face recognition matches against MongoDB embeddings (cosine similarity)
 5. Auto-mark attendance for recognized users
 6. Real-time updates to attendance statistics
 7. Manual override options available
@@ -164,9 +158,10 @@ interface Attendance {
 ## 🚀 Key Features
 
 ### Face Recognition Engine
-- **Advanced AI**: InsightFace model for high-accuracy face detection
-- **Vector Search**: Pinecone for fast similarity matching
-- **Anti-Spoofing**: Built-in liveness detection
+- **Advanced AI**: @vladmandic/human library with TensorFlow.js
+- **Face Detection**: 468-point face mesh with rotation tracking
+- **Face Descriptors**: High-dimensional embeddings for recognition
+- **Similarity Matching**: Cosine similarity search in MongoDB
 - **Confidence Scoring**: Configurable thresholds
 - **Real-time Processing**: Optimized for live video streams
 
@@ -203,42 +198,51 @@ interface Attendance {
 ## 🔧 Technical Implementation
 
 ### Face Detection Pipeline
-```python
-# Face detection and recognition flow
-async def process_video_frame(frame):
-    # 1. Detect faces using InsightFace
-    faces = await face_service.detect_faces(frame)
-    
-    # 2. Generate embeddings for each face
-    embeddings = [face.embedding for face in faces]
-    
-    # 3. Search for matches in Pinecone
-    matches = await pinecone_service.search_similar_faces(embeddings)
-    
-    # 4. Filter by confidence threshold
-    recognized_faces = [m for m in matches if m.confidence > threshold]
-    
-    # 5. Mark attendance in MongoDB
-    await attendance_service.mark_attendance(event_id, recognized_faces)
-    
-    return recognized_faces
+```typescript
+// Face detection and recognition flow (Node.js)
+async function processVideoFrame(imageBuffer: Buffer) {
+    // 1. Detect faces using @vladmandic/human
+    const result = await human.detect(imageBuffer);
+
+    // 2. Extract face embeddings/descriptors
+    const faces = result.face.map(f => ({
+        bbox: f.box,
+        embedding: f.embedding,
+        confidence: f.score
+    }));
+
+    // 3. Search for matches in MongoDB using cosine similarity
+    const matches = await searchSimilarFaces(faces);
+
+    // 4. Filter by confidence threshold
+    const recognizedFaces = matches.filter(m => m.similarity > threshold);
+
+    // 5. Mark attendance in MongoDB
+    await attendanceService.markAttendance(eventId, recognizedFaces);
+
+    return recognizedFaces;
+}
 ```
 
 ### Streaming Architecture
-```python
-# Real-time video streaming with face detection
-class VideoStream:
-    def __init__(self, source: str, face_service: FaceService):
-        self.source = source  # RTSP URL, HTTP URL, or device number
-        self.face_service = face_service
-        self.detections = deque(maxlen=10)  # Recent detections
-    
-    async def process_stream(self):
-        while self.is_active:
-            frame = self.capture_frame()
-            detections = await self.face_service.detect_faces(frame)
-            self.detections.append(detections)
-            yield self.render_frame_with_overlays(frame, detections)
+```typescript
+// Real-time video streaming with face detection (Node.js)
+class VideoStreamService {
+    async startStream(config: StreamConfig) {
+        // Capture frames periodically using FFmpeg
+        setInterval(async () => {
+            const frameBuffer = await this.captureFrame(connectionString);
+            const result = await humanFaceService.recognizeFaces(frameBuffer);
+
+            // Process recognized faces
+            for (const face of result.results) {
+                if (face.isMatch) {
+                    await attendanceService.markAttendance(eventId, face);
+                }
+            }
+        }, processingInterval);
+    }
+}
 ```
 
 ### Database Integration
@@ -272,19 +276,11 @@ class AttendanceService {
 
 ```
 FaceDetection/
-├── face-detection-service/          # Python AI/ML service
-│   ├── app/
-│   │   ├── api/routes/             # FastAPI routes
-│   │   ├── services/               # Business logic
-│   │   ├── models/                 # Data models
-│   │   └── utils/                  # Utilities
-│   ├── requirements.txt
-│   └── Dockerfile
-├── backend-node-api/               # Node.js API server
+├── backend-node-api/               # Node.js API server with integrated face detection
 │   ├── src/
 │   │   ├── controllers/            # Request handlers
-│   │   ├── services/               # Business logic
-│   │   ├── models/                 # MongoDB models
+│   │   ├── services/               # Business logic (includes HumanFaceService)
+│   │   ├── models/                 # MongoDB models (includes FaceEmbedding)
 │   │   ├── routes/                 # Express routes
 │   │   └── middleware/             # Custom middleware
 │   ├── package.json
@@ -297,6 +293,7 @@ FaceDetection/
 │   │   └── utils/                  # Utilities
 │   ├── package.json
 │   └── vite.config.ts
+├── docker-compose.yml              # Docker orchestration
 └── README.md
 ```
 
@@ -305,25 +302,20 @@ FaceDetection/
 ### Prerequisites
 - Docker & Docker Compose
 - Node.js 18+
-- Python 3.9+
 - MongoDB
-- Pinecone API key
+- FFmpeg (for video stream processing)
 
 ### Environment Variables
 ```bash
-# Face Detection Service
-PINECONE_API_KEY=your_pinecone_api_key
-PINECONE_ENVIRONMENT=your_pinecone_environment
-FACE_DETECTION_SIZE=(640,640)
-FACE_THRESHOLD=0.7
-
 # Backend API
 MONGODB_URI=mongodb://localhost:27017/attendance_db
 JWT_SECRET=your_jwt_secret
-FACE_DETECTION_SERVICE_URL=http://localhost:8000
+FACE_THRESHOLD=0.5
+MAX_FACES_PER_IMAGE=10
 
 # Frontend
 VITE_API_URL=http://localhost:3000
+VITE_WS_URL=ws://localhost:3000
 ```
 
 ### Quick Start
@@ -338,7 +330,7 @@ docker-compose up -d
 # 3. Access services
 # - Frontend: http://localhost:5173
 # - Backend API: http://localhost:3000
-# - Face Detection API: http://localhost:8000
+# - API Docs: http://localhost:3000/api-docs
 ```
 
 ## 📈 Performance Considerations
@@ -346,17 +338,18 @@ docker-compose up -d
 ### Optimization Strategies
 - **Frame Sampling**: Process every Nth frame to reduce CPU load
 - **Batch Processing**: Group face detection operations
-- **Caching**: Cache recent face recognition results
+- **Caching**: Cache recent face recognition results and embeddings
 - **Stream Buffering**: Minimize video latency with proper buffering
 - **Database Indexing**: Optimize MongoDB queries with proper indexes
-- **Vector Database**: Use Pinecone for fast similarity search
+- **In-Memory Similarity**: Cosine similarity calculated in-memory
 
 ### Scalability
-- **Microservices**: Each service can scale independently
-- **Load Balancing**: Distribute camera streams across multiple face detection instances
+- **Unified Backend**: Single Node.js service reduces deployment complexity
+- **Load Balancing**: Distribute requests across multiple backend instances
 - **Database Sharding**: Scale MongoDB horizontally
 - **CDN Integration**: Serve static assets from CDN
 - **Caching Layer**: Redis for session and temporary data
+- **Worker Processes**: Distribute face detection across CPU cores
 
 ## 🔒 Security Features
 
